@@ -1,0 +1,13 @@
+[Unit]
+Description=cydintosh UDP input bridge (keyboard + Joy Bonnet -> CYD)
+After=network-online.target bluetooth.service bt-agent.service
+Wants=network-online.target bt-agent.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /home/pi/bridge.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

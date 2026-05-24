@@ -1,0 +1,36 @@
+#!/bin/bash
+# cyd-push-disk — push a new LittleFS disk image to the CYD over WiFi.
+#
+# Usage:  cyd-push-disk [path-to-littlefs.bin]
+#
+# Env vars (set in your shell or systemd unit):
+#   CHIP_HOST       ssh-addressable name of the Pi running bridge.py  (default: cyd-chip)
+#   CHIP_STAGING    dir on chip where bridge.py serves files over HTTP (default: /home/pi/cyd-ota-staging)
+#   CYD_IP          CYD's IP on the chip's private AP  (default: 10.42.0.50)
+#   CYD_HTTP_GW     URL the CYD uses to fetch (default: http://10.42.0.1:8000)
+#   LFS_DEFAULT     fallback LittleFS path if no arg given (default: ./firmware/cydintosh/.pio/build/cyd2usb/littlefs.bin)
+#
+# Flow: scp littlefs.bin -> chip staging dir -> ssh chip -> curl trigger CYD pull.
+# CYD streams the file in, writes to flash, reboots. ~60s end-to-end.
+set -e
+
+CHIP_HOST="${CHIP_HOST:-cyd-chip}"
+CHIP_STAGING="${CHIP_STAGING:-/home/pi/cyd-ota-staging}"
+CYD_IP="${CYD_IP:-10.42.0.50}"
+CYD_HTTP_GW="${CYD_HTTP_GW:-http://10.42.0.1:8000}"
+LFS_DEFAULT="${LFS_DEFAULT:-./firmware/cydintosh/.pio/build/cyd2usb/littlefs.bin}"
+
+SRC="${1:-$LFS_DEFAULT}"
+if [ ! -f "$SRC" ]; then
+    echo "no file: $SRC" >&2
+    exit 1
+fi
+SIZE=$(wc -c < "$SRC")
+echo "Pushing $SIZE bytes from $SRC..."
+scp -q "$SRC" "$CHIP_HOST:$CHIP_STAGING/disk.bin"
+echo "Staged on $CHIP_HOST:$CHIP_STAGING/disk.bin"
+ssh "$CHIP_HOST" "curl -s -m 180 -X POST \"http://$CYD_IP/ota/pull?url=$CYD_HTTP_GW/disk.bin\""
+echo
+echo "CYD reboots in ~60s on success."
+echo "Note: OTA works once per CYD power-on. If you see 'task-spawn-failed-power-cycle-cyd',"
+echo "power-cycle the CYD and retry."
